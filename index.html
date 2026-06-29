@@ -1,0 +1,318 @@
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+  .term-wrap {
+    background: #0d0d0d;
+    border-radius: 12px;
+    border: 1px solid #1a1a1a;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: #00ff41;
+    min-height: 520px;
+    overflow: hidden;
+    position: relative;
+  }
+  .term-bar {
+    background: #1a1a1a;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid #222;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot-r { background: #ff5f57; }
+  .dot-y { background: #febc2e; }
+  .dot-g { background: #28c840; }
+  .term-title { color: #555; font-size: 12px; margin-left: auto; margin-right: auto; }
+  .term-body {
+    padding: 20px;
+    min-height: 460px;
+    cursor: text;
+  }
+  .line { margin: 2px 0; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+  .dim { color: #444; }
+  .bright { color: #00ff41; }
+  .yellow { color: #f0e050; }
+  .cyan { color: #00d4ff; }
+  .red { color: #ff4444; }
+  .white { color: #cccccc; }
+  .prompt { color: #00ff41; }
+  .prompt-path { color: #00d4ff; }
+  .input-line {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 14px;
+    background: #00ff41;
+    animation: blink 1s step-end infinite;
+    vertical-align: middle;
+    margin-left: 2px;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  #term-input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #00ff41;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    flex: 1;
+    caret-color: transparent;
+  }
+  .ascii { color: #00ff41; font-size: 11px; line-height: 1.3; }
+  .help-cmd { color: #00d4ff; }
+  .help-desc { color: #888; }
+</style>
+
+<div class="term-wrap" id="terminal" onclick="document.getElementById('term-input').focus()">
+  <div class="term-bar">
+    <div class="dot dot-r"></div>
+    <div class="dot dot-y"></div>
+    <div class="dot dot-g"></div>
+    <span class="term-title">guest@unknown-host: ~</span>
+  </div>
+  <div class="term-body" id="term-body">
+    <div id="output"></div>
+    <div class="input-line" id="input-line">
+      <span class="prompt">guest<span class="dim">@</span><span class="prompt-path">unknown-host</span><span class="dim">:~$</span>&nbsp;</span>
+      <input type="text" id="term-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+      <span class="cursor"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const output = document.getElementById('output');
+const input = document.getElementById('term-input');
+const termBody = document.getElementById('term-body');
+
+const BOOT = [
+  {t: 0,   text: '<span class="dim">[ 0.000000] Initializing kernel subsystems...</span>'},
+  {t: 300, text: '<span class="dim">[ 0.312441] Loading security modules... OK</span>'},
+  {t: 600, text: '<span class="dim">[ 0.628803] Mounting encrypted filesystem... OK</span>'},
+  {t: 900, text: '<span class="dim">[ 1.004211] Identity layer: REDACTED</span>'},
+  {t: 1200, text: '<span class="dim">[ 1.330019] Network interfaces: up</span>'},
+  {t: 1500, text: '<span class="yellow">[ 1.512000] WARNING: User identity anonymized by request</span>'},
+  {t: 1900, text: ''},
+  {t: 2000, text: '<span class="ascii">  ██████╗  ██████╗ ██████╗ ████████╗</span>'},
+  {t: 2050, text: '<span class="ascii"> ██╔══██╗██╔═══██╗██╔══██╗╚══██╔══╝</span>'},
+  {t: 2100, text: '<span class="ascii"> ██████╔╝██║   ██║██████╔╝   ██║   </span>'},
+  {t: 2150, text: '<span class="ascii"> ██╔══██╗██║   ██║██╔══██╗   ██║   </span>'},
+  {t: 2200, text: '<span class="ascii"> ██║  ██║╚██████╔╝██║  ██║   ██║   </span>'},
+  {t: 2250, text: '<span class="ascii"> ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝   </span>'},
+  {t: 2300, text: ''},
+  {t: 2400, text: '<span class="white">  Identity:  [CLASSIFIED]</span>'},
+  {t: 2500, text: '<span class="white">  Location:  [ENCRYPTED]</span>'},
+  {t: 2600, text: '<span class="white">  Clearance: Junior Linux Kernel Engineer candidate</span>'},
+  {t: 2700, text: ''},
+  {t: 2800, text: '<span class="dim">  Type <span class="cyan">help</span> to see available commands.</span>'},
+  {t: 2900, text: ''},
+];
+
+const FILES = {
+  'skills.txt': () => [
+    '<span class="yellow">━━━ TECHNICAL SKILLS ━━━</span>',
+    '',
+    '<span class="cyan">Operating Systems</span>',
+    '  <span class="white">Red Hat Enterprise Linux</span>  <span class="dim">── RHCSA + RHCE certified</span>',
+    '  <span class="white">Ubuntu / Debian</span>            <span class="dim">── daily driver</span>',
+    '  <span class="white">Kernel mechanisms</span>          <span class="dim">── namespaces, cgroups, SELinux, sysctl</span>',
+    '',
+    '<span class="cyan">Languages</span>',
+    '  <span class="white">Python</span>   <span class="dim">── PCAP certified, TensorFlow, Keras, OpenCV</span>',
+    '  <span class="white">C / C++</span>  <span class="dim">── data structures, system programming</span>',
+    '  <span class="white">Bash</span>     <span class="dim">── automation, scripting, admin tooling</span>',
+    '  <span class="white">JavaScript / TypeScript / PHP</span>',
+    '',
+    '<span class="cyan">Security</span>',
+    '  <span class="white">Penetration testing</span>  <span class="dim">── Nmap, Metasploit, OWASP ZAP</span>',
+    '  <span class="white">SOC architecture</span>     <span class="dim">── Wazuh, MISP, The Hive, Cortex</span>',
+    '  <span class="white">SELinux</span>              <span class="dim">── policy, LSM, mandatory access control</span>',
+    '',
+    '<span class="cyan">DevOps</span>',
+    '  <span class="white">Docker, Kubernetes</span>  <span class="dim">── containerization, orchestration</span>',
+    '  <span class="white">GitLab CI/CD</span>        <span class="dim">── pipelines, automated testing</span>',
+    '  <span class="white">Ansible</span>             <span class="dim">── configuration management</span>',
+    '  <span class="white">n8n</span>                 <span class="dim">── workflow orchestration</span>',
+    '',
+    '<span class="cyan">Certifications</span>',
+    '  <span class="white">RHCSA · RHCE · PCAP · AWS CCP · cPanel I&II</span>',
+  ],
+
+  'projects/AutoSecAI.md': () => [
+    '<span class="yellow">━━━ AutoSecAI ━━━</span>',
+    '<span class="dim">Automated Penetration Testing Platform</span>',
+    '',
+    '<span class="cyan">What it does</span>',
+    '  <span class="white">End-to-end security pipeline: recon → exploit → classify → report</span>',
+    '',
+    '<span class="cyan">Architecture</span>',
+    '  <span class="white">n8n</span>         <span class="dim">── orchestrates the entire workflow</span>',
+    '  <span class="white">Nmap</span>        <span class="dim">── network reconnaissance</span>',
+    '  <span class="white">Metasploit</span>  <span class="dim">── vulnerability exploitation</span>',
+    '  <span class="white">OWASP ZAP</span>   <span class="dim">── web application scanning</span>',
+    '  <span class="white">Bi-LSTM</span>     <span class="dim">── deep learning CVE severity classifier</span>',
+    '  <span class="white">GloVe 840B</span>  <span class="dim">── 300-dim frozen word embeddings</span>',
+    '',
+    '<span class="cyan">CVE Pipeline</span>',
+    '  <span class="white">NVD · MITRE · CVEDetails APIs</span>',
+    '  <span class="white">CXSecurity · Exploit-DB scraping</span>',
+    '  <span class="white">Risk Score = 0.4×CVSS + 0.2×Exploitability + 0.2×Impact</span>',
+    '               <span class="dim">+ 0.1×EPSS + 0.1×Exploit availability</span>',
+    '',
+    '<span class="cyan">Output</span>',
+    '  <span class="white">Automated PDF report → JIRA Cloud ticket</span>',
+    '',
+    '<span class="cyan">Stack</span>',
+    '  <span class="white">Python · TensorFlow · Keras · Linux · Docker</span>',
+  ],
+
+  'projects/DevOps.md': () => [
+    '<span class="yellow">━━━ DevOps / Django IMS ━━━</span>',
+    '<span class="dim">Inventory Management System — Full CI/CD pipeline</span>',
+    '',
+    '<span class="white">Role:</span>       <span class="dim">DevOps Engineer</span>',
+    '<span class="white">Commits:</span>    <span class="dim">177 across 22 branches</span>',
+    '',
+    '<span class="cyan">Stack</span>',
+    '  <span class="white">Docker</span>        <span class="dim">── containerization</span>',
+    '  <span class="white">GitLab CI/CD</span>  <span class="dim">── automated testing + deployment</span>',
+    '  <span class="white">Kubernetes</span>    <span class="dim">── single-node Minikube orchestration</span>',
+    '  <span class="white">Django</span>        <span class="dim">── backend (partner: Assil Jlidi)</span>',
+    '  <span class="white">PostgreSQL</span>    <span class="dim">── persistent storage</span>',
+  ],
+
+  'motivation.txt': () => [
+    '<span class="yellow">━━━ WHY CANONICAL ━━━</span>',
+    '',
+    '<span class="white">For years I have built experience on top of Linux.</span>',
+    '<span class="white">Administration. Security. DevOps. Automation.</span>',
+    '',
+    '<span class="white">But I have always wanted to go deeper.</span>',
+    '<span class="white">Not just use the kernel. Understand it.</span>',
+    '<span class="white">Not just configure it. Contribute to it.</span>',
+    '',
+    '<span class="cyan">Canonical is where that happens.</span>',
+    '',
+    '<span class="dim">Every fix, every improvement, every hardware enablement</span>',
+    '<span class="dim">reaches millions of users through Ubuntu.</span>',
+    '',
+    '<span class="white">That kind of impact is rare.</span>',
+    '<span class="white">That is why I am here.</span>',
+    '',
+    '<span class="dim">──────────────────────────────</span>',
+    '<span class="dim">Identity: still classified. Check whoami.</span>',
+  ],
+};
+
+const COMMANDS = {
+  help: () => [
+    '<span class="yellow">available commands</span>',
+    '',
+    '  <span class="help-cmd">whoami</span>           <span class="help-desc">── who is this person?</span>',
+    '  <span class="help-cmd">ls</span>               <span class="help-desc">── list files</span>',
+    '  <span class="help-cmd">cat skills.txt</span>   <span class="help-desc">── technical skills</span>',
+    '  <span class="help-cmd">cat projects/AutoSecAI.md</span>  <span class="help-desc">── main thesis project</span>',
+    '  <span class="help-cmd">cat projects/DevOps.md</span>     <span class="help-desc">── devops project</span>',
+    '  <span class="help-cmd">cat motivation.txt</span>         <span class="help-desc">── why Canonical</span>',
+    '  <span class="help-cmd">uname -a</span>         <span class="help-desc">── system info</span>',
+    '  <span class="help-cmd">clear</span>            <span class="help-desc">── clear terminal</span>',
+  ],
+
+  whoami: () => [
+    '<span class="dim">Querying identity layer...</span>',
+    '',
+    '<span class="red">ACCESS DENIED</span>',
+    '',
+    '<span class="white">Identity is classified.</span>',
+    '<span class="white">What I can tell you:</span>',
+    '',
+    '  <span class="dim">─</span> <span class="white">Engineer. Linux person. Security thinker.</span>',
+    '  <span class="dim">─</span> <span class="white">RHCSA + RHCE certified. PCAP certified.</span>',
+    '  <span class="dim">─</span> <span class="white">Builds things that work at the system level.</span>',
+    '  <span class="dim">─</span> <span class="white">Wants to go deeper. Much deeper.</span>',
+    '',
+    '<span class="cyan">If you need a name, the system will provide one.</span>',
+    '<span class="dim">For now: this terminal is enough.</span>',
+  ],
+
+  ls: () => [
+    '<span class="cyan">skills.txt</span>      <span class="dim">motivation.txt</span>',
+    '<span class="cyan">projects/</span>',
+    '  <span class="dim">├── AutoSecAI.md</span>',
+    '  <span class="dim">└── DevOps.md</span>',
+  ],
+
+  'uname -a': () => [
+    '<span class="white">Linux unknown-host 6.8.0-canonical #1 SMP PREEMPT_DYNAMIC</span>',
+    '<span class="dim">x86_64 GNU/Linux — powered by Ubuntu kernel team</span>',
+  ],
+
+  clear: () => { output.innerHTML = ''; return []; },
+};
+
+function addLine(html) {
+  const div = document.createElement('div');
+  div.className = 'line';
+  div.innerHTML = html;
+  output.appendChild(div);
+  termBody.scrollTop = termBody.scrollHeight;
+}
+
+function runBoot() {
+  BOOT.forEach(({t, text}) => {
+    setTimeout(() => addLine(text), t);
+  });
+}
+
+function runCommand(cmd) {
+  const trimmed = cmd.trim().toLowerCase();
+  addLine('<span class="prompt">guest<span class="dim">@</span><span class="prompt-path">unknown-host</span><span class="dim">:~$</span></span> <span class="white">' + escHtml(cmd) + '</span>');
+
+  if (!trimmed) return;
+
+  let fn = COMMANDS[trimmed];
+
+  if (!fn) {
+    const catMatch = trimmed.match(/^cat (.+)$/);
+    if (catMatch) {
+      const file = catMatch[1].trim();
+      fn = FILES[file] ? FILES[file] : () => ['<span class="red">cat: ' + escHtml(file) + ': No such file or directory</span>'];
+    }
+  }
+
+  if (fn) {
+    const lines = fn();
+    if (lines && lines.length) {
+      addLine('');
+      lines.forEach(l => addLine(l));
+      addLine('');
+    }
+  } else {
+    addLine('<span class="red">command not found: ' + escHtml(trimmed) + '</span><span class="dim"> — type help</span>');
+    addLine('');
+  }
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const val = input.value;
+    input.value = '';
+    runCommand(val);
+  }
+});
+
+document.getElementById('terminal').addEventListener('click', () => input.focus());
+runBoot();
+setTimeout(() => input.focus(), 3000);
+</script>
